@@ -1,65 +1,80 @@
-#!/usr/bin/env python3
-"""The Alarm Clock's Funniest Excuse -- one-line entry for make.fun.
+"""Alarm clock excuse entry for make.fun.
 
-The bounty asks for a single short line: the funniest excuse an alarm
-clock could give for not waking its owner. This program holds that line
-and writes it, on its own, into entry.txt under the directory the grader
-provides through MAKEFUN_OUTPUT_DIR (/output when the variable is absent).
-
-Pure Python standard library. Nothing is imported beyond os and sys.
+Running this script produces entry.txt holding one funny line: the
+excuse an alarm clock would give for not waking its owner up on time.
+Only the Python standard library is used, so there is nothing to install.
 """
 
 import os
 import sys
 
 LINE = "I rang right on time, but your snooze button grabbed me by the bell and refused to let go."
-
-MAX_LEN = 140
-
-
-def reject(why):
-    print("entry rejected: " + why, file=sys.stderr)
-    return 1
+LIMIT = 140
+DEFAULT_OUTPUT_DIR = "/output"
 
 
-def good(line):
-    if not line:
-        return "the line is empty"
-    if line != line.strip():
-        return "stray space at an end of the line"
-    if "\n" in line or "\r" in line:
-        return "the line spans more than one line"
-    if len(line) > MAX_LEN:
-        return "the line is %d characters, over the %d limit" % (len(line), MAX_LEN)
-    if not line.endswith("."):
-        return "the line does not end with a full stop"
-    return ""
+def problems_with(text):
+    """Collect every way the entry line breaks the bounty rules."""
+    issues = []
+    if not text:
+        issues.append("line is empty")
+    if text != text.strip():
+        issues.append("line has leading or trailing whitespace")
+    if "\n" in text or "\r" in text:
+        issues.append("line spans more than one line")
+    if "  " in text:
+        issues.append("line contains a double space")
+    if len(text) > LIMIT:
+        issues.append(
+            "line is %d characters, over the %d limit" % (len(text), LIMIT)
+        )
+    if not text.endswith("."):
+        issues.append("line does not end with a period")
+    return issues
+
+
+def destination_dir():
+    """Where entry.txt goes: the grader's directory, or /output."""
+    return os.environ.get("MAKEFUN_OUTPUT_DIR") or DEFAULT_OUTPUT_DIR
+
+
+def write_entry():
+    """Validate the line, write it bare, then read it back to confirm."""
+    found = problems_with(LINE)
+    if found:
+        for item in found:
+            print("invalid: " + item, file=sys.stderr)
+        return 1
+    folder = destination_dir()
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "entry.txt")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(LINE)
+    with open(path, encoding="utf-8") as handle:
+        stored = handle.read()
+    if stored != LINE:
+        print("round-trip mismatch: entry.txt does not hold the line",
+              file=sys.stderr)
+        return 1
+    print("wrote entry.txt (%d characters)" % len(LINE))
+    return 0
+
+
+def check_only():
+    """Validate the line without writing anything, for a quick sanity pass."""
+    found = problems_with(LINE)
+    if found:
+        for item in found:
+            print("check failed: " + item, file=sys.stderr)
+        return 1
+    print("line OK: %d characters, one line, ends with a period" % len(LINE))
+    return 0
 
 
 def main(argv):
-    if argv == ["--check"]:
-        problem = good(LINE)
-        if problem:
-            return reject(problem)
-        print("line OK: %d characters, one line, ends with a period" % len(LINE))
-        return 0
-    if argv:
-        return reject("unknown arguments: " + " ".join(argv))
-    problem = good(LINE)
-    if problem:
-        return reject(problem)
-    folder = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, "entry.txt")
-    data = LINE.encode("utf-8")
-    with open(path, "wb") as handle:
-        handle.write(data)
-    with open(path, "rb") as handle:
-        back = handle.read()
-    if back != data:
-        return reject("what came back from disk is not what was written")
-    print("%d bytes written to %s" % (len(data), path))
-    return 0
+    if "--check" in argv:
+        return check_only()
+    return write_entry()
 
 
 if __name__ == "__main__":
